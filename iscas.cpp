@@ -12,8 +12,9 @@
 using namespace std;
 
 int main(int argc, char* argv[]) {
-    if (argc != 4) {
-        cout << "Incorrect number of arguments" << endl;
+    bool critical = (argc == 5 && string(argv[4]) == "--critical");
+    if (argc != 4 && !critical) {
+        cout << "Usage: " << argv[0] << " <netlist.bench> <start_input> <end_output> [--critical]" << endl;
         return 1;
     }
 
@@ -99,6 +100,69 @@ for (const auto& [src, dstList] : rawGraph) {
     }
 }
 
+
+// === Critical (longest) path: DAG longest-path in topological order ===
+
+if (critical) {
+    // Kahn's algorithm over the part of the graph reachable from start.
+    unordered_set<string> reachable = {start};
+    vector<string> stack = {start};
+    while (!stack.empty()) {
+        string node = stack.back();
+        stack.pop_back();
+        for (const auto& [next, delay] : weightedGraph[node]) {
+            if (reachable.insert(next).second) stack.push_back(next);
+        }
+    }
+
+    unordered_map<string, int> indegree;
+    for (const auto& node : reachable) {
+        for (const auto& [next, delay] : weightedGraph[node]) indegree[next]++;
+    }
+
+    unordered_map<string, int> longest;
+    unordered_map<string, string> prevLong;
+    longest[start] = 0;
+    queue<string> ready;
+    ready.push(start);
+    size_t visited = 0;
+    while (!ready.empty()) {
+        string node = ready.front();
+        ready.pop();
+        visited++;
+        for (const auto& [next, delay] : weightedGraph[node]) {
+            if (!longest.count(next) || longest[node] + delay > longest[next]) {
+                longest[next] = longest[node] + delay;
+                prevLong[next] = node;
+            }
+            if (--indegree[next] == 0) ready.push(next);
+        }
+    }
+
+    if (visited != reachable.size()) {
+        cout << "Netlist has a combinational loop; critical path is undefined" << endl;
+        return 1;
+    }
+    if (!longest.count(end)) {
+        cout << "No path found from " << start << " to " << end << endl;
+        return 1;
+    }
+
+    cout << "Critical (maximum) delay from " << start << " to " << end << " is: " << longest[end] << endl;
+
+    vector<string> path;
+    for (string node = end; node != start; node = prevLong[node]) path.push_back(node);
+    path.push_back(start);
+    reverse(path.begin(), path.end());
+
+    cout << "Path: ";
+    for (const auto& node : path) {
+        cout << node;
+        if (node != end) cout << " -> ";
+    }
+    cout << endl;
+    return 0;
+}
 
 // === Dijkstra's Algorithm ===
 

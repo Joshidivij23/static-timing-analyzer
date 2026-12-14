@@ -1,0 +1,5 @@
+INPUT(a)
+OUTPUT(z)
+x = AND(a, y)
+y = OR(x)
+z = NOT(y)
